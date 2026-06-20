@@ -11,6 +11,22 @@ replaces). LoopWM (arXiv:2606.18208) + Parcae (arXiv:2604.12946), applied to an 
 decision. One-liner: *"everyone scales agent compute in token space; we scale it in latent space —
 the agent thinks harder without thinking longer."*
 
+## 🎬 Demo — the looped world model solving MiniGrid DoorKey
+
+![LoopAgent solving DoorKey](site/doorkey_solve.gif)
+
+A real Farama **MiniGrid** sim (long-horizon agentic task: pick up the key → open the door →
+reach the goal), solved **5/5** by the looped value-iteration world model at **adaptive latent
+depth** — rendered on a B300 (live sim · the model's value field, its plan · latent-depth gauge).
+Full submission page: open [`site/index.html`](site/index.html), or enable **GitHub Pages**
+(Settings → Pages → `main` / `docs`) for a live URL.
+
+```bash
+python -m loopagent.minigrid_loop_demo --device cuda   # solve DoorKey with the looped WM
+python -m loopagent.render_demo        --device cuda   # the GPU-rendered telemetry GIF above
+python -m loopagent.kernel_demo        --device cuda   # real-time serving + depth-sparsity
+```
+
 ## Result (verified on 8× B300, the money plot)
 
 A VIN-style looped controller trained on a **graph value-iteration** task (pick the next tool on a
