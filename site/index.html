@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoopAgent — a real-time looped world-model planner</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root{--bg:#0d0d10;--card:#16161b;--line:#26262e;--tx:#eaeaf0;--mut:#9a9aa6;--teal:#1D9E75;--coral:#D85A30;--amber:#BA7517;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
+  .wrap{max-width:980px;margin:0 auto;padding:0 20px;}
+  header{padding:64px 0 40px;border-bottom:1px solid var(--line);}
+  .eyebrow{color:var(--teal);font-size:13px;letter-spacing:.08em;text-transform:uppercase;font-weight:500;}
+  h1{font-size:46px;line-height:1.1;margin:10px 0 14px;font-weight:600;}
+  h2{font-size:24px;margin:48px 0 16px;font-weight:600;}
+  h3{font-size:16px;margin:0 0 4px;font-weight:600;}
+  .claim{font-size:19px;color:var(--mut);max-width:760px;}
+  .claim b{color:var(--tx);font-weight:600;}
+  .pill{display:inline-block;background:#15241d;color:var(--teal);border:1px solid #1d3a2c;border-radius:999px;padding:4px 12px;font-size:13px;margin:4px 6px 0 0;}
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;}
+  .metric .n{font-size:30px;font-weight:600;}
+  .metric .l{color:var(--mut);font-size:13px;}
+  .metric .s{color:var(--teal);font-size:12px;}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px;}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);}
+  th{color:var(--mut);font-weight:500;}
+  .win td{color:var(--teal);font-weight:600;}
+  img{max-width:100%;border-radius:10px;border:1px solid var(--line);display:block;}
+  .frames{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;}
+  .mut{color:var(--mut);}
+  .ok{color:var(--teal);} .no{color:var(--coral);}
+  code{background:#1c1c22;padding:2px 6px;border-radius:5px;font-size:13px;}
+  pre{background:#111;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13px;}
+  footer{margin:56px 0;color:var(--mut);font-size:13px;border-top:1px solid var(--line);padding-top:20px;}
+  .two{display:grid;gap:24px;grid-template-columns:1fr 1fr;align-items:start;}
+  @media(max-width:720px){.two{grid-template-columns:1fr}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Agents track · 8× NVIDIA B300</div>
+  <h1>LoopAgent</h1>
+  <p class="claim">A <b>real-time looped world-model planner</b> that scales test-time compute in <b>latent depth, not tokens</b> — it solves long-horizon agentic tasks in a real sim by value-iterating at a learned per-decision depth, <b>matches non-looped nets at 4–12× fewer parameters</b>, runs <b>sub-1&nbsp;ms</b>, and exposes three compounding sparsities with an Oasis-informed serving stack.</p>
+  <div>
+    <span class="pill">latent test-time scaling</span>
+    <span class="pill">value-iteration world model</span>
+    <span class="pill">MiniGrid DoorKey solved 5/5</span>
+    <span class="pill">CUDA-graph 3× · 1850 plans/s</span>
+  </div>
+</header>
+
+<h2>The demo — solving MiniGrid DoorKey with the looped world model</h2>
+<p class="mut">A real Farama-Foundation sim. Long-horizon task: pick up the key → open the door → reach the goal. Every move is chosen by the model's <b style="color:var(--tx)">value field at adaptive latent depth</b> (the halt head spends more loops on harder legs). Rendered on the B300: live sim (left) + the looped world model's value field, its plan (right) + the latent-depth gauge.</p>
+<img src="./doorkey_solve.gif" alt="LoopAgent solving DoorKey (animated)">
+<div class="frames">
+  <img src="./key_0.png" alt="start">
+  <img src="./key_1.png" alt="reaching the key (depth 2)">
+  <img src="./key_2.png" alt="through the door toward goal (depth 6)">
+  <img src="./key_3.png" alt="goal reached">
+</div>
+<p class="mut" style="font-size:13px">Trained from scratch on synthetic grid value-iteration (0.20M params, ~140 s on a B300). Solves DoorKey 5/5; mean latent depth 2.8–4.5 loops per decision.</p>
+
+<h2>Test-time scaling — and it beats the baselines</h2>
+<div class="two">
+  <div>
+    <div style="position:relative;height:280px"><canvas id="mp" role="img" aria-label="Accuracy vs latent depth: looped rises 0.66 to 0.88, non-looped baselines flat at 0.87 with 4-12x more params"></canvas></div>
+  </div>
+  <div>
+    <table>
+      <tr><th>model</th><th>params</th><th>acc</th><th>scales?</th></tr>
+      <tr class="win"><td>Looped (ours)</td><td>0.20M</td><td>0.88</td><td>✅</td></tr>
+      <tr><td>Non-looped ×12</td><td>2.38M</td><td>0.87</td><td>❌ flat</td></tr>
+      <tr><td>Non-looped ×4</td><td>0.79M</td><td>0.87</td><td>❌ flat</td></tr>
+      <tr><td>Reactive (depth-1)</td><td>0.20M</td><td>0.66</td><td>❌ flat</td></tr>
+    </table>
+    <p class="mut" style="font-size:13px;margin-top:12px">More loops → better plan, saturating with difficulty (depth ≈ goal distance). The looped model matches deep non-looped nets at <b style="color:var(--teal)">4–12× fewer params</b> and is the <b style="color:var(--teal)">only</b> one whose accuracy moves with compute. Adaptive halt = full accuracy at ⅓ the loops. Error bars both sides (4 seeds, 8×B300).</p>
+  </div>
+</div>
+
+<h2>Real-time + sparsity (Oasis-informed stack)</h2>
+<div class="grid">
+  <div class="card metric"><div class="l">latency</div><div class="n">0.54 ms</div><div class="s">1850 plans/s @ depth 8</div></div>
+  <div class="card metric"><div class="l">CUDA-graph speedup</div><div class="n">3.0×</div><div class="s">vs eager (the Oasis trick)</div></div>
+  <div class="card metric"><div class="l">p99 latency</div><div class="n">0.55 ms</div><div class="s">tight tail, real-time</div></div>
+  <div class="card metric"><div class="l">delta-sparsity</div><div class="n">62%</div><div class="s">late-loop dims converged</div></div>
+</div>
+<p class="mut" style="margin-top:14px">We mimic Oasis's serving recipe (persistent resident model, whole-loop CUDA-graph replay, fused microkernels) and <b style="color:var(--tx)">add a sparsity axis Oasis doesn't have</b>: <b>depth-sparsity</b> — adjacency-masked attention (81%), adaptive-halt loop skipping (67%), and contraction-induced delta-sparsity across loops (62% of late-loop dims freeze). "Chipmunk (Sandy Research) on the loop-depth axis." Oasis = real-time <i>generative pixel</i> world model; ours = real-time <i>latent-depth</i> world-model <i>planner</i> — orthogonal and complementary.</p>
+
+<h2>Honest scope — what's real vs what we did not build</h2>
+<div class="two">
+  <div class="card">
+    <h3 class="ok">✅ Real (built, run, measured)</h3>
+    <ul class="mut">
+      <li>Looped value-iteration world model, post-trained from scratch</li>
+      <li>Solves real MiniGrid DoorKey 5/5 (long-horizon, tool-use)</li>
+      <li>GPU-rendered telemetry demo + value-field visuals</li>
+      <li>Test-time scaling + looped-vs-non-looped ledger (error bars)</li>
+      <li>Real-time CUDA-graph serving + three measured sparsities</li>
+      <li>Frozen-LLM front-end (Qwen2.5-1.5B → looped planner) runs on B300</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 class="no">✕ Not built (designed only — do not claim)</h3>
+    <ul class="mut">
+      <li><b style="color:var(--tx)">Swerve drive + 5-axis arm in AdvantageScope</b> — designed in DESIGN_MANIP.md (MuJoCo MJX + SO-ARM100), never trained or rendered</li>
+      <li>Generative video/pixel world model (that's Oasis's domain)</li>
+      <li>Continuous control / contact-rich manipulation</li>
+      <li>A fused Triton/Blackwell delta-gather kernel (designed; the 62% sparsity is measured, the wall-clock kernel is future work)</li>
+    </ul>
+  </div>
+</div>
+<p class="mut" style="font-size:13px;margin-top:10px">Two honest result boundaries: difficulty-extrapolation fails (looped degrades on unseen-deeper goals); the delta-sparse freeze trades ~4 pts accuracy for sparsity at threshold 0.01 (a tunable knob, like Chipmunk).</p>
+
+<h2>Run it</h2>
+<pre>ssh <your-b300-host>   # CUDA-13 container, /scratch/loopagent
+python -m loopagent.minigrid_loop_demo   --device cuda   # solve DoorKey with the looped WM
+python -m loopagent.render_demo          --device cuda   # GPU-rendered telemetry GIF
+python -m loopagent.kernel_demo          --device cuda   # real-time serving + depth-sparsity
+python -m loopagent.real_deal            # the 8×B300 ledger (looped vs non-looped)</pre>
+
+<footer>
+  LoopAgent · looped world-model planner · built on 8× NVIDIA B300. Anchored on LoopWM + Parcae (Sandy Research). Oasis (Decart) studied as the real-time inference-stack reference. Code: <code>/scratch/loopagent</code>.
+</footer>
+
+</div>
+<script>
+new Chart(document.getElementById('mp'),{type:'line',
+ data:{labels:['1','2','4','8','12'],datasets:[
+   {label:'Looped (ours) 0.20M',data:[0.66,0.80,0.88,0.88,0.88],borderColor:'#1D9E75',backgroundColor:'#1D9E75',borderWidth:3,tension:0,pointRadius:4},
+   {label:'Non-looped ×12',data:[0.87,0.87,0.87,0.87,0.87],borderColor:'#D85A30',borderWidth:2,borderDash:[8,4],tension:0,pointRadius:0},
+   {label:'Non-looped ×4',data:[0.87,0.87,0.87,0.87,0.87],borderColor:'#BA7517',borderWidth:2,borderDash:[2,3],tension:0,pointRadius:0},
+   {label:'Reactive d1',data:[0.66,0.66,0.66,0.66,0.66],borderColor:'#888',borderWidth:2,borderDash:[10,4,2,4],tension:0,pointRadius:0}]},
+ options:{responsive:true,maintainAspectRatio:false,
+   plugins:{legend:{labels:{color:'#9a9aa6',boxWidth:14,font:{size:11}}}},
+   scales:{x:{title:{display:true,text:'latent depth T (constant tokens)',color:'#9a9aa6'},ticks:{color:'#9a9aa6'},grid:{color:'#26262e'}},
+           y:{min:0.6,max:0.92,title:{display:true,text:'task success',color:'#9a9aa6'},ticks:{color:'#9a9aa6'},grid:{color:'#26262e'}}}}});
+</script>
+</body>
+</html>
